@@ -174,5 +174,34 @@ namespace DotsObserver.Tests.Core
         }
 
         #endregion
+        
+        #region EnableAll / DisableAll
+
+        [Test]
+        public void EnableAll_EnablesAllScopes()
+        {
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = EntityScope<TestComponent>.Create(ref TestSystem.GetSystemState(), entity, ObserverConfig.Default);
+            scope.Disable();
+
+            _group.Add(scope);
+            _group.EnableAll();
+
+            Assert.IsTrue(scope.IsEnabled);
+        }
+
+        [Test]
+        public void DisableAll_DisablesAllScopes()
+        {
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = EntityScope<TestComponent>.Create(ref TestSystem.GetSystemState(), entity, ObserverConfig.Default);
+
+            _group.Add(scope);
+            _group.DisableAll();
+
+            Assert.IsFalse(scope.IsEnabled);
+        }
+
+        #endregion
     }
 }

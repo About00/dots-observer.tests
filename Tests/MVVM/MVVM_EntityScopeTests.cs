@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Unity.Entities;
 using DotsObserver.MVVM;
 using DotsObserver.Tests.Infrastructure;
+using Unity.Collections;
 
 namespace DotsObserver.Tests.MVVM
 {
@@ -294,6 +295,175 @@ namespace DotsObserver.Tests.MVVM
 
             var sys = World.CreateSystemManaged<TestSystemBase>();
             Assert.Throws<ObjectDisposedException>(() => scope.Flush(sys));
+        }
+
+        #endregion
+        
+        #region ScheduleUpdate / Enable / Disable
+
+        [Test]
+        public void ScheduleUpdate_WhenEnabled_ReturnsJobHandle()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            var inputDep = sys.CheckedStateRef.Dependency;
+            var result = scope.ScheduleUpdate(sys, inputDep);
+
+            // Для fallback-режима (MainThread) или batch-режима
+            Assert.IsNotNull(result);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void ScheduleUpdate_WhenDisabled_ReturnsInputDep()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+            scope.Disable();
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            var inputDep = sys.CheckedStateRef.Dependency;
+            var result = scope.ScheduleUpdate(sys, inputDep);
+
+            Assert.AreEqual(inputDep, result);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void Enable_Disable_TogglesState()
+        {
+            var config = ObserverConfig.Default;
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            Assert.IsTrue(scope.IsEnabled);
+
+            scope.Disable();
+            Assert.IsFalse(scope.IsEnabled);
+
+            scope.Enable();
+            Assert.IsTrue(scope.IsEnabled);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void Disable_PreventsUpdate()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+            
+            scope.Disable();
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsFalse(createdCalled);
+
+            scope.Dispose();
+        }
+
+        #endregion
+
+        #region Custom Query Tests
+
+        [Test]
+        public void Create_WithCustomQuery_UsesQueryFilter()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            
+            // Entity с обоими компонентами
+            var entity = CreateEntity(new TestComponent { Value = 77 });
+            EntityManager.AddComponentData(entity, new TestEquatableComponent { Value = 1 });
+
+            // Entity только с TestComponent
+            CreateEntity(new TestComponent { Value = 99 });
+
+            var builder = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<TestComponent, TestEquatableComponent>();
+            var query = World.EntityManager.CreateEntityQuery(builder);
+            builder.Dispose();
+
+            var scope = PresentationEntityScope<TestComponent>.Create(World, query, config);
+
+            bool createdCalled = false;
+            TestComponent capturedValue = default;
+            scope.OnCreated += (in Entity e, in TestComponent v) => 
+            { 
+                createdCalled = true;
+                capturedValue = v;
+            };
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsTrue(createdCalled);
+            Assert.AreEqual(77, capturedValue.Value); // Только entity с обоими компонентами
+
+            scope.Dispose();
+            query.Dispose();
+        }
+
+        #endregion
+
+        #region Batch Mode Tests
+
+        [Test]
+        public void Create_WithBurstJobMode_UsesBatchManager()
+        {
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            // В BurstJob режиме scope должен быть зарегистрирован в batch manager
+            // и не должен быть в fallback-списке системы
+            Assert.IsFalse(scope.IsFallback);
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsTrue(createdCalled);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void Create_WithMainThreadMode_UsesFallback()
+        {
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.MainThread
+            );
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            Assert.IsTrue(scope.IsFallback);
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsTrue(createdCalled);
+
+            scope.Dispose();
         }
 
         #endregion

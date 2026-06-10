@@ -231,6 +231,90 @@ namespace DotsObserver.Tests.MVVM
         }
 
         #endregion
+        
+        #region ScheduleUpdate / Enable / Disable
+
+        [Test]
+        public void ScheduleUpdate_WhenEnabled_ReturnsJobHandle()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            var entity = CreateEntityWithBuffer<TestBufferElement>();
+            var scope = PresentationBufferScope<TestBufferElement>.Create(World, entity, config);
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            var inputDep = sys.CheckedStateRef.Dependency;
+            var result = scope.ScheduleUpdate(sys, inputDep);
+
+            Assert.IsNotNull(result);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void Enable_Disable_TogglesState()
+        {
+            var config = ObserverConfig.Default;
+            var entity = CreateEntityWithBuffer<TestBufferElement>();
+            var scope = PresentationBufferScope<TestBufferElement>.Create(World, entity, config);
+
+            Assert.IsTrue(scope.IsEnabled);
+
+            scope.Disable();
+            Assert.IsFalse(scope.IsEnabled);
+
+            scope.Enable();
+            Assert.IsTrue(scope.IsEnabled);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void Disable_PreventsBufferUpdate()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            var entity = CreateEntityWithBuffer<TestBufferElement>();
+            var scope = PresentationBufferScope<TestBufferElement>.Create(World, entity, config);
+            scope.Disable();
+
+            bool createdCalled = false;
+            scope.OnBufferCreated += (in Entity e) => createdCalled = true;
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsFalse(createdCalled);
+
+            scope.Dispose();
+        }
+
+        #endregion
+
+        #region Batch Mode Tests
+
+        [Test]
+        public void Create_WithBurstJobMode_UsesBatchManager()
+        {
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+            var entity = CreateEntityWithBuffer<TestBufferElement>();
+            var scope = PresentationBufferScope<TestBufferElement>.Create(World, entity, config);
+
+            Assert.IsFalse(scope.IsFallback);
+
+            bool createdCalled = false;
+            scope.OnBufferCreated += (in Entity e) => createdCalled = true;
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsTrue(createdCalled);
+
+            scope.Dispose();
+        }
+
+        #endregion
     }
 
     // public struct TestBufferElement : IBufferElementData

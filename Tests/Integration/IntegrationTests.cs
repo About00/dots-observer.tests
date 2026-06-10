@@ -374,6 +374,67 @@ namespace DotsObserver.Tests.Integration
         }
 
         #endregion
+        
+        #region End-to-End: Enable/Disable
+
+        [Test]
+        public void EnableDisable_ScopeLifecycle()
+        {
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+
+            var entity = CreateEntity(new TestComponent { Value = 10 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            // Disabled — не должно сработать
+            scope.Disable();
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+            Assert.IsFalse(createdCalled);
+
+            // Enabled — должно сработать
+            scope.Enable();
+            sys.Update();
+            Assert.IsTrue(createdCalled);
+
+            scope.Dispose();
+        }
+
+        [Test]
+        public void BatchMode_MultipleSameType_Scopes()
+        {
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+
+            var entities = new List<Entity>();
+            var scopes = new List<PresentationEntityScope<TestComponent>>();
+            int totalCreated = 0;
+
+            for (int i = 0; i < 5; i++)
+            {
+                var entity = CreateEntity(new TestComponent { Value = i });
+                entities.Add(entity);
+                var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+                scope.OnCreated += (in Entity e, in TestComponent v) => totalCreated++;
+                scopes.Add(scope);
+            }
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.AreEqual(5, totalCreated);
+
+            foreach (var s in scopes) s.Dispose();
+        }
+
+        #endregion
 
         #region Helpers
 

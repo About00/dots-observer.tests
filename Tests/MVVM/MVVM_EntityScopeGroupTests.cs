@@ -1,6 +1,8 @@
 using System;
+using DotsObserver.MVVM;
 using NUnit.Framework;
 using DotsObserver.Tests.Infrastructure;
+using Unity.Entities;
 
 namespace DotsObserver.Tests.MVVM
 {
@@ -118,6 +120,68 @@ namespace DotsObserver.Tests.MVVM
 
             // Не должно бросать — исключения логируются
             Assert.DoesNotThrow(() => group.Dispose());
+        }
+
+        #endregion
+        
+        #region EnableAll / DisableAll
+
+        [Test]
+        public void EnableAll_EnablesAllScopes()
+        {
+            var group = new PresentationEntityScopeGroup();
+
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, ObserverConfig.Default);
+            scope.Disable();
+
+            group.Add(scope);
+            group.EnableAll();
+
+            Assert.IsTrue(scope.IsEnabled);
+
+            group.Dispose();
+            scope.Dispose();
+        }
+
+        [Test]
+        public void DisableAll_DisablesAllScopes()
+        {
+            var group = new PresentationEntityScopeGroup();
+
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, ObserverConfig.Default);
+
+            group.Add(scope);
+            group.DisableAll();
+
+            Assert.IsFalse(scope.IsEnabled);
+
+            group.Dispose();
+            scope.Dispose();
+        }
+
+        [Test]
+        public void DisableAll_PreventsUpdates()
+        {
+            var group = new PresentationEntityScopeGroup();
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            group.Add(scope);
+            group.DisableAll();
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsFalse(createdCalled);
+
+            group.Dispose();
         }
 
         #endregion

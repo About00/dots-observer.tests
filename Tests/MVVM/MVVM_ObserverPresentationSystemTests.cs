@@ -238,6 +238,95 @@ namespace DotsObserver.Tests.MVVM
 
         #endregion
         
+        #region Batch Processing Tests
+
+        [Test]
+        public void OnUpdate_BatchMode_ProcessesBatchedScopes()
+        {
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+
+            var entity1 = CreateEntity(new TestComponent { Value = 1 });
+            var entity2 = CreateEntity(new TestComponent { Value = 2 });
+
+            var scope1 = PresentationEntityScope<TestComponent>.Create(World, entity1, config);
+            var scope2 = PresentationEntityScope<TestComponent>.Create(World, entity2, config);
+
+            int callCount = 0;
+            scope1.OnCreated += (in Entity e, in TestComponent v) => callCount++;
+            scope2.OnCreated += (in Entity e, in TestComponent v) => callCount++;
+
+            sys.Update();
+
+            Assert.AreEqual(2, callCount);
+
+            scope1.Dispose();
+            scope2.Dispose();
+        }
+
+        [Test]
+        public void OnUpdate_MixedModes_ProcessesAll()
+        {
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+
+            // Batch mode
+            var batchConfig = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+            var entity1 = CreateEntity(new TestComponent { Value = 1 });
+            var scope1 = PresentationEntityScope<TestComponent>.Create(World, entity1, batchConfig);
+
+            // Fallback mode
+            var fallbackConfig = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.MainThread
+            );
+            var entity2 = CreateEntity(new TestComponent { Value = 2 });
+            var scope2 = PresentationEntityScope<TestComponent>.Create(World, entity2, fallbackConfig);
+
+            int batchCalled = 0;
+            int fallbackCalled = 0;
+            scope1.OnCreated += (in Entity e, in TestComponent v) => batchCalled++;
+            scope2.OnCreated += (in Entity e, in TestComponent v) => fallbackCalled++;
+
+            sys.Update();
+
+            Assert.AreEqual(1, batchCalled);
+            Assert.AreEqual(1, fallbackCalled);
+
+            scope1.Dispose();
+            scope2.Dispose();
+        }
+
+        [Test]
+        public void OnUpdate_DisabledScopes_SkipsProcessing()
+        {
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            var config = ObserverConfig.Default.With(
+                trackEntityLifecycle: true,
+                executionMode: ObserverExecutionMode.BurstJob
+            );
+
+            var entity = CreateEntity(new TestComponent { Value = 1 });
+            var scope = PresentationEntityScope<TestComponent>.Create(World, entity, config);
+            scope.Disable();
+
+            bool createdCalled = false;
+            scope.OnCreated += (in Entity e, in TestComponent v) => createdCalled = true;
+
+            sys.Update();
+
+            Assert.IsFalse(createdCalled);
+
+            scope.Dispose();
+        }
+
+        #endregion
+        
         private static void InvokeOnDestroy(ObserverPresentationSystem system)
         {
             var method = typeof(ObserverPresentationSystem).GetMethod("OnDestroy", 

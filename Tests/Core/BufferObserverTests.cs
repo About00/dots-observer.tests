@@ -341,5 +341,37 @@ namespace DotsObserver.Tests.Core
         }
 
         #endregion
+        
+        #region Enable/Disable Tests
+
+        [Test]
+        public void EnableDisable_TogglesState()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            _observer.OnCreate(ref TestSystem.GetSystemState(), config);
+
+            Assert.IsTrue(_observer.IsEnabled);
+            
+            _observer.SetEnabled(false);
+            Assert.IsFalse(_observer.IsEnabled);
+        }
+
+        [Test]
+        public void ScheduleUpdate_ExecutesJob()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            CreateEntityWithBuffer<TestBufferElement>();
+            _observer.OnCreate(ref TestSystem.GetSystemState(), config);
+
+            var inputDep = TestSystem.GetSystemState().Dependency;
+            var result = _observer.ScheduleUpdate(TestSystem, inputDep);
+            
+            // Должен вернуть новый JobHandle (не тот же)
+            Assert.AreNotEqual(inputDep, result);
+            
+            result.Complete();
+        }
+
+        #endregion
     }
 }

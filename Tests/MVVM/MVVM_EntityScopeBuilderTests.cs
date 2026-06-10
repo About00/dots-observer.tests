@@ -220,6 +220,44 @@ namespace DotsObserver.Tests.MVVM
         }
 
         #endregion
+        
+        #region Custom Query Watch
+
+        [Test]
+        public void Watch_WithCustomQuery_UsesQueryFilter()
+        {
+            using var builder = new PresentationEntityScopeBuilder(World, ObserverConfig.Default.With(trackEntityLifecycle: true));
+
+            // Entity с обоими компонентами
+            var entity = CreateEntity(new TestComponent { Value = 55 });
+            EntityManager.AddComponentData(entity, new TestEquatableComponent { Value = 1 });
+
+            // Entity только с TestComponent — не должен попасть
+            CreateEntity(new TestComponent { Value = 99 });
+
+            var query = World.EntityManager.CreateEntityQuery(
+                typeof(TestComponent), typeof(TestEquatableComponent));
+
+            bool createdCalled = false;
+            TestComponent captured = default;
+            var scope = builder.Watch<TestComponent>(query, 
+                onCreated: (in Entity e, in TestComponent v) => 
+                { 
+                    createdCalled = true; 
+                    captured = v; 
+                });
+
+            var sys = ObserverPresentationSystem.GetOrCreate(World);
+            sys.Update();
+
+            Assert.IsTrue(createdCalled);
+            Assert.AreEqual(55, captured.Value);
+
+            scope.Dispose();
+            query.Dispose();
+        }
+
+        #endregion
     }
 
     public struct TestComponent : IComponentData

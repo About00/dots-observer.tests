@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Unity.Collections;
 using DotsObserver.Tests.Infrastructure;
+using Unity.Entities;
 
 namespace DotsObserver.Tests.Core
 {
@@ -721,6 +722,76 @@ namespace DotsObserver.Tests.Core
             finally
             {
                 events.Dispose();
+            }
+        }
+
+        #endregion
+        
+        #region Enable/Disable Tests
+
+        [Test]
+        public void EnableDisable_TogglesState()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            _observer.OnCreate(ref TestSystem.GetSystemState(), config);
+
+            Assert.IsTrue(_observer.IsEnabled);
+            
+            _observer.SetEnabled(false);
+            Assert.IsFalse(_observer.IsEnabled);
+            
+            _observer.SetEnabled(true);
+            Assert.IsTrue(_observer.IsEnabled);
+        }
+
+        [Test]
+        public void ScheduleUpdate_WhenDisabled_ReturnsInputDep()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            _observer.OnCreate(ref TestSystem.GetSystemState(), config);
+            _observer.SetEnabled(false);
+
+            var inputDep = TestSystem.GetSystemState().Dependency;
+            var result = _observer.ScheduleUpdate(TestSystem, inputDep);
+            
+            Assert.AreEqual(inputDep, result);
+        }
+
+        #endregion
+
+        #region Custom Query Tests
+
+        [Test]
+        public void OnCreate_WithCustomQuery_UsesQuery()
+        {
+            var config = ObserverConfig.Default.With(trackEntityLifecycle: true);
+            
+            // Создаём entity с дополнительным фильтром
+            var entity = CreateEntity(new TestComponent { Value = 99 });
+            EntityManager.AddComponentData(entity, new TestEquatableComponent { Value = 1 });
+
+            // Query: TestComponent + TestEquatableComponent
+            var builder = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<TestComponent, TestEquatableComponent>();
+            var query = TestSystem.GetSystemState().GetEntityQuery(builder);
+            builder.Dispose();
+
+            var observer = new EntityObserver<TestComponent>();
+            observer.OnCreate(ref TestSystem.GetSystemState(), config, query);
+
+            observer.Update(ref TestSystem.GetSystemState());
+            CompleteAllJobs();
+
+            var events = observer.FlushEvents(Allocator.Temp);
+            try
+            {
+                Assert.AreEqual(1, events.Length);
+                Assert.AreEqual(99, events[0].NewValue.Value);
+            }
+            finally
+            {
+                events.Dispose();
+                observer.Dispose();
             }
         }
 

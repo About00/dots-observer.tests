@@ -54,6 +54,19 @@ namespace DotsObserver.Tests.Infrastructure
             EntityManager.AddComponentData(entity, componentData);
             return entity;
         }
+        
+        /// <summary>
+        /// Создаёт entity с несколькими компонентами.
+        /// </summary>
+        protected Entity CreateEntityWithComponents<T1, T2>(T1 c1, T2 c2) 
+            where T1 : unmanaged, IComponentData
+            where T2 : unmanaged, IComponentData
+        {
+            var entity = EntityManager.CreateEntity();
+            EntityManager.AddComponentData(entity, c1);
+            EntityManager.AddComponentData(entity, c2);
+            return entity;
+        }
 
         /// <summary>
         /// Создаёт entity с DynamicBuffer&lt;T&gt;.

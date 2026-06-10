@@ -209,6 +209,39 @@ namespace DotsObserver.Tests.Core
         }
 
         #endregion
+        
+        #region ObserverBatchData Tests
+
+        [Test]
+        public void ObserverBatchData_StructLayout_IsCorrect()
+        {
+            var data = new ObserverBatchData<TestComponent>
+            {
+                WatchedEntity = new Entity { Index = 1, Version = 1 },
+                Config = ObserverConfig.Default,
+                MaxWriteEvents = 100
+            };
+
+            Assert.AreEqual(1, data.WatchedEntity.Index);
+            Assert.AreEqual(100, data.MaxWriteEvents);
+        }
+
+        [Test]
+        public void ObserverBufferBatchData_StructLayout_IsCorrect()
+        {
+            var data = new ObserverBufferBatchData<TestBufferElement>
+            {
+                WatchedEntity = Entity.Null,
+                Config = ObserverConfig.Default.With(trackEntityLifecycle: true),
+                MaxWriteEvents = 50
+            };
+
+            Assert.AreEqual(Entity.Null, data.WatchedEntity);
+            Assert.IsTrue(data.Config.TrackEntityLifecycle);
+            Assert.AreEqual(50, data.MaxWriteEvents);
+        }
+
+        #endregion
     }
 
     #region Test Components
